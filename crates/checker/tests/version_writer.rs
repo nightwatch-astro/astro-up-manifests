@@ -187,7 +187,7 @@ fn write_with_assets_and_empty_url() {
 
     let path = result.expect("write result should contain path");
     let entry = VersionEntry::read(&path).expect("version entry should be readable");
-    assert!(entry.url.is_empty());
+    assert_eq!(entry.url, "");
     assert_eq!(entry.assets.len(), 2);
     assert_eq!(entry.assets[0].name, "stellarium-26.1-qt6-win64.exe");
 }
