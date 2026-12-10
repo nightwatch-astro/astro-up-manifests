@@ -226,13 +226,13 @@ fn print_summary(summary: &Summary, concurrency: usize, state: &CheckerState) {
     }
 
     for (id, ms) in &state.manifests {
-        if ms.consecutive_failures >= 8 {
-            if let Some(issue) = ms.issue_number {
-                println!(
-                    "  Persistent failure: {id} — {} consecutive, issue #{issue}",
-                    ms.consecutive_failures
-                );
-            }
+        if ms.consecutive_failures >= 8
+            && let Some(issue) = ms.issue_number
+        {
+            println!(
+                "  Persistent failure: {id} — {} consecutive, issue #{issue}",
+                ms.consecutive_failures
+            );
         }
     }
 }
@@ -257,17 +257,17 @@ async fn process_manifest(
         .map_or("none", |cv| cv.provider.as_str());
     {
         let rl = rate_limiter.lock().await;
-        if rl.is_paused(provider) {
-            if let Some(remaining) = rl.remaining(provider) {
-                tracing::info!(
-                    "{}: provider {provider} rate-limited, {}s remaining — skipping",
-                    manifest.id,
-                    remaining.as_secs()
-                );
-                let mut sum = summary.lock().await;
-                sum.skipped.push(manifest.id.clone());
-                return;
-            }
+        if rl.is_paused(provider)
+            && let Some(remaining) = rl.remaining(provider)
+        {
+            tracing::info!(
+                "{}: provider {provider} rate-limited, {}s remaining — skipping",
+                manifest.id,
+                remaining.as_secs()
+            );
+            let mut sum = summary.lock().await;
+            sum.skipped.push(manifest.id.clone());
+            return;
         }
     }
 

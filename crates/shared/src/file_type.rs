@@ -49,14 +49,14 @@ pub fn zip_contains_installer(bytes: &[u8]) -> bool {
             let extra_len = u16::from_le_bytes([bytes[abs + 28], bytes[abs + 29]]) as usize;
             let name_start = abs + 30;
             let name_end = name_start + name_len;
-            if name_end <= bytes.len() {
-                if let Ok(name_str) = std::str::from_utf8(&bytes[name_start..name_end]) {
-                    let path = std::path::Path::new(name_str);
-                    if let Some(ext) = path.extension() {
-                        if ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi") {
-                            return true;
-                        }
-                    }
+            if name_end <= bytes.len()
+                && let Ok(name_str) = std::str::from_utf8(&bytes[name_start..name_end])
+            {
+                let path = std::path::Path::new(name_str);
+                if let Some(ext) = path.extension()
+                    && (ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi"))
+                {
+                    return true;
                 }
             }
             // Skip past this entry (header + name + extra + compressed data)
@@ -79,14 +79,14 @@ pub fn zip_contains_installer(bytes: &[u8]) -> bool {
             let name_len = u16::from_le_bytes([bytes[abs + 28], bytes[abs + 29]]) as usize;
             let name_start = abs + 46;
             let name_end = name_start + name_len;
-            if name_end <= bytes.len() {
-                if let Ok(name_str) = std::str::from_utf8(&bytes[name_start..name_end]) {
-                    let path = std::path::Path::new(name_str);
-                    if let Some(ext) = path.extension() {
-                        if ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi") {
-                            return true;
-                        }
-                    }
+            if name_end <= bytes.len()
+                && let Ok(name_str) = std::str::from_utf8(&bytes[name_start..name_end])
+            {
+                let path = std::path::Path::new(name_str);
+                if let Some(ext) = path.extension()
+                    && (ext.eq_ignore_ascii_case("exe") || ext.eq_ignore_ascii_case("msi"))
+                {
+                    return true;
                 }
             }
             pos = abs + 46 + name_len;

@@ -6,7 +6,7 @@ members = ["crates/shared", "crates/compiler", "crates/checker"]
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/nightwatch-astro/astro-up-manifests"
-rust-version = "1.85"
+rust-version = "1.89"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
