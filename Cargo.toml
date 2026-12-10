@@ -32,7 +32,7 @@ futures = "0.3"
 pelite = "0.10"
 bytes = "1"
 http = "1"
-chromiumoxide = { version = "0.9", features = ["tokio"] }
+chromiumoxide = "0.9"
 lenient_semver = "0.4"
 base64 = "0.23"
 tempfile = "3"
