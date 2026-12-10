@@ -30,54 +30,50 @@ pub async fn check(
         .map_err(|e| CheckError::Other(format!("invalid regex: {e}")))?;
 
     // Check Content-Disposition header
-    if let Some(cd) = resp.headers().get("content-disposition") {
-        if let Ok(val) = cd.to_str() {
-            if let Some(caps) = re.captures(val) {
-                if let Some(m) = caps.get(1) {
-                    return Ok(CheckOutcome::Found(CheckResult {
-                        version: m.as_str().to_string(),
-                        url: Some(url.to_string()),
-                        sha256: None,
-                        release_notes_url: None,
-                        pre_release: false,
-                        assets: Vec::new(),
-                    }));
-                }
-            }
-        }
+    if let Some(cd) = resp.headers().get("content-disposition")
+        && let Ok(val) = cd.to_str()
+        && let Some(caps) = re.captures(val)
+        && let Some(m) = caps.get(1)
+    {
+        return Ok(CheckOutcome::Found(CheckResult {
+            version: m.as_str().to_string(),
+            url: Some(url.to_string()),
+            sha256: None,
+            release_notes_url: None,
+            pre_release: false,
+            assets: Vec::new(),
+        }));
     }
 
     // Check Location header (redirect URL)
-    if let Some(loc) = resp.headers().get("location") {
-        if let Ok(val) = loc.to_str() {
-            if let Some(caps) = re.captures(val) {
-                if let Some(m) = caps.get(1) {
-                    return Ok(CheckOutcome::Found(CheckResult {
-                        version: m.as_str().to_string(),
-                        url: Some(val.to_string()),
-                        sha256: None,
-                        release_notes_url: None,
-                        pre_release: false,
-                        assets: Vec::new(),
-                    }));
-                }
-            }
-        }
+    if let Some(loc) = resp.headers().get("location")
+        && let Ok(val) = loc.to_str()
+        && let Some(caps) = re.captures(val)
+        && let Some(m) = caps.get(1)
+    {
+        return Ok(CheckOutcome::Found(CheckResult {
+            version: m.as_str().to_string(),
+            url: Some(val.to_string()),
+            sha256: None,
+            release_notes_url: None,
+            pre_release: false,
+            assets: Vec::new(),
+        }));
     }
 
     // Check final URL (after redirects)
     let final_url = resp.url().to_string();
-    if let Some(caps) = re.captures(&final_url) {
-        if let Some(m) = caps.get(1) {
-            return Ok(CheckOutcome::Found(CheckResult {
-                version: m.as_str().to_string(),
-                url: Some(final_url),
-                sha256: None,
-                release_notes_url: None,
-                pre_release: false,
-                assets: Vec::new(),
-            }));
-        }
+    if let Some(caps) = re.captures(&final_url)
+        && let Some(m) = caps.get(1)
+    {
+        return Ok(CheckOutcome::Found(CheckResult {
+            version: m.as_str().to_string(),
+            url: Some(final_url),
+            sha256: None,
+            release_notes_url: None,
+            pre_release: false,
+            assets: Vec::new(),
+        }));
     }
 
     Err(CheckError::NoMatch)

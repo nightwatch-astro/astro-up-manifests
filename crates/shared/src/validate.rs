@@ -35,6 +35,9 @@ const KNOWN_INSTALL_METHODS: &[&str] = &[
     "download_only",
 ];
 
+// Must stay in step with the dispatch arms in `checker::providers::check`; a
+// provider the checker runs but this list omits fails validation instead, which
+// is how `static` reached a shipped manifest and broke `load_sample_manifests`.
 const KNOWN_PROVIDERS: &[&str] = &[
     "github",
     "gitlab",
@@ -45,6 +48,7 @@ const KNOWN_PROVIDERS: &[&str] = &[
     "pe_download",
     "redirect",
     "manual",
+    "static",
 ];
 
 /// Default silent install switches per installer type.
@@ -125,25 +129,25 @@ pub fn validate_manifest(manifest: &Manifest, file: &str) -> Vec<ValidationError
                 provider: checkver.provider.clone(),
             });
         }
-        if let Some(url) = &checkver.url {
-            if !is_valid_url(url) {
-                errors.push(ValidationError::InvalidUrl {
-                    file: file.into(),
-                    field: "checkver.url".into(),
-                    url: url.clone(),
-                });
-            }
+        if let Some(url) = &checkver.url
+            && !is_valid_url(url)
+        {
+            errors.push(ValidationError::InvalidUrl {
+                file: file.into(),
+                field: "checkver.url".into(),
+                url: url.clone(),
+            });
         }
     }
 
-    if let Some(homepage) = &manifest.homepage {
-        if !is_valid_url(homepage) {
-            errors.push(ValidationError::InvalidUrl {
-                file: file.into(),
-                field: "homepage".into(),
-                url: homepage.clone(),
-            });
-        }
+    if let Some(homepage) = &manifest.homepage
+        && !is_valid_url(homepage)
+    {
+        errors.push(ValidationError::InvalidUrl {
+            file: file.into(),
+            field: "homepage".into(),
+            url: homepage.clone(),
+        });
     }
 
     errors
