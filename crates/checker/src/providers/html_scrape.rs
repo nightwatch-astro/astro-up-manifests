@@ -43,23 +43,22 @@ fn find_version_in_links(
     let mut assets = Vec::new();
 
     for element in elements {
-        if let Some(href) = element.value().attr("href") {
-            if let Some(caps) = re.captures(href) {
-                if let Some(m) = caps.get(1) {
-                    let resolved = extract_href(&element, base_url);
-                    if first_version.is_none() {
-                        first_version = Some(m.as_str().to_string());
-                        first_url.clone_from(&resolved);
-                    }
-                    if let Some(ref url) = resolved {
-                        let name = url.rsplit('/').next().unwrap_or(url).to_string();
-                        assets.push(super::ReleaseAsset {
-                            name,
-                            url: url.clone(),
-                            size: 0,
-                        });
-                    }
-                }
+        if let Some(href) = element.value().attr("href")
+            && let Some(caps) = re.captures(href)
+            && let Some(m) = caps.get(1)
+        {
+            let resolved = extract_href(&element, base_url);
+            if first_version.is_none() {
+                first_version = Some(m.as_str().to_string());
+                first_url.clone_from(&resolved);
+            }
+            if let Some(ref url) = resolved {
+                let name = url.rsplit('/').next().unwrap_or(url).to_string();
+                assets.push(super::ReleaseAsset {
+                    name,
+                    url: url.clone(),
+                    size: 0,
+                });
             }
         }
     }
@@ -121,17 +120,17 @@ pub async fn check(
     if let Some(scope) = &scope_selector {
         for element in document.select(scope) {
             let text = element.text().collect::<String>();
-            if let Some(caps) = re.captures(&text) {
-                if let Some(m) = caps.get(1) {
-                    return Ok(CheckOutcome::Found(CheckResult {
-                        version: m.as_str().to_string(),
-                        url: None,
-                        sha256: None,
-                        release_notes_url: None,
-                        pre_release: false,
-                        assets: Vec::new(),
-                    }));
-                }
+            if let Some(caps) = re.captures(&text)
+                && let Some(m) = caps.get(1)
+            {
+                return Ok(CheckOutcome::Found(CheckResult {
+                    version: m.as_str().to_string(),
+                    url: None,
+                    sha256: None,
+                    release_notes_url: None,
+                    pre_release: false,
+                    assets: Vec::new(),
+                }));
             }
         }
     }

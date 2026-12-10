@@ -143,7 +143,7 @@ fn meta_table_populated() {
             |row| row.get(0),
         )
         .expect("compiled_at meta query should succeed");
-    assert!(!compiled_at.is_empty());
+    assert_ne!(compiled_at, "");
 }
 
 #[test]

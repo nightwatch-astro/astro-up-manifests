@@ -129,25 +129,25 @@ pub fn validate_manifest(manifest: &Manifest, file: &str) -> Vec<ValidationError
                 provider: checkver.provider.clone(),
             });
         }
-        if let Some(url) = &checkver.url {
-            if !is_valid_url(url) {
-                errors.push(ValidationError::InvalidUrl {
-                    file: file.into(),
-                    field: "checkver.url".into(),
-                    url: url.clone(),
-                });
-            }
+        if let Some(url) = &checkver.url
+            && !is_valid_url(url)
+        {
+            errors.push(ValidationError::InvalidUrl {
+                file: file.into(),
+                field: "checkver.url".into(),
+                url: url.clone(),
+            });
         }
     }
 
-    if let Some(homepage) = &manifest.homepage {
-        if !is_valid_url(homepage) {
-            errors.push(ValidationError::InvalidUrl {
-                file: file.into(),
-                field: "homepage".into(),
-                url: homepage.clone(),
-            });
-        }
+    if let Some(homepage) = &manifest.homepage
+        && !is_valid_url(homepage)
+    {
+        errors.push(ValidationError::InvalidUrl {
+            file: file.into(),
+            field: "homepage".into(),
+            url: homepage.clone(),
+        });
     }
 
     errors

@@ -18,16 +18,16 @@ pub async fn discover_hash(
 ) -> Option<String> {
     let config = config?;
 
-    if let Some(hash_url) = &config.url {
-        if let Some(regex_pat) = &config.regex {
-            return hash_from_url_regex(hash_url, regex_pat, version, client).await;
-        }
+    if let Some(hash_url) = &config.url
+        && let Some(regex_pat) = &config.regex
+    {
+        return hash_from_url_regex(hash_url, regex_pat, version, client).await;
     }
 
-    if let Some(jsonpath) = &config.jsonpath {
-        if let Some(hash_url) = &config.url {
-            return hash_from_jsonpath(hash_url, jsonpath, version, client).await;
-        }
+    if let Some(jsonpath) = &config.jsonpath
+        && let Some(hash_url) = &config.url
+    {
+        return hash_from_jsonpath(hash_url, jsonpath, version, client).await;
     }
 
     // No hash config fields → download and compute

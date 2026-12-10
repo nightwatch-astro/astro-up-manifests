@@ -67,7 +67,7 @@ fn driver_has_hardware_section() {
         .as_ref()
         .expect("driver should have hardware section");
     assert_eq!(hw.device_class.as_deref(), Some("Camera"));
-    assert!(!hw.vid_pid.is_empty());
+    assert_ne!(hw.vid_pid.len(), 0);
 }
 
 #[test]

@@ -41,7 +41,7 @@ pub async fn check(_manifest: &Manifest, checkver: &Checkver) -> Result<CheckOut
         chromiumoxide::BrowserConfig::builder()
             .request_timeout(page_timeout)
             .user_data_dir(user_data_dir.path())
-            .arg("--disable-blink-features=AutomationControlled")
+            .arg(("disable-blink-features", "AutomationControlled"))
             .build()
             .map_err(|e| CheckError::Browser(format!("config error: {e}")))?,
     )
@@ -134,23 +134,23 @@ fn extract_assets(content: &str, re: &regex::Regex, page_url: &str) -> Vec<super
     };
     let base = url::Url::parse(page_url).ok();
     for element in document.select(&a_selector) {
-        if let Some(href) = element.value().attr("href") {
-            if re.is_match(href) {
-                let resolved = if href.starts_with("http://") || href.starts_with("https://") {
-                    href.to_string()
-                } else if let Some(ref b) = base {
-                    b.join(href)
-                        .map_or_else(|_| href.to_string(), |u| u.to_string())
-                } else {
-                    href.to_string()
-                };
-                let name = resolved.rsplit('/').next().unwrap_or(&resolved).to_string();
-                assets.push(super::ReleaseAsset {
-                    name,
-                    url: resolved,
-                    size: 0,
-                });
-            }
+        if let Some(href) = element.value().attr("href")
+            && re.is_match(href)
+        {
+            let resolved = if href.starts_with("http://") || href.starts_with("https://") {
+                href.to_string()
+            } else if let Some(ref b) = base {
+                b.join(href)
+                    .map_or_else(|_| href.to_string(), |u| u.to_string())
+            } else {
+                href.to_string()
+            };
+            let name = resolved.rsplit('/').next().unwrap_or(&resolved).to_string();
+            assets.push(super::ReleaseAsset {
+                name,
+                url: resolved,
+                size: 0,
+            });
         }
     }
     assets
