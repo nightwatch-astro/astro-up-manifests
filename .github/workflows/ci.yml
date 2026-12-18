@@ -43,11 +43,35 @@ jobs:
               - 'Cargo.lock'
               - 'manifests/**'
 
+  # Picks the runner for the heavy Linux build/test job. Best-effort: a selected
+  # idle runner is not reserved, and any failure here falls back to GitHub-hosted.
+  # The gate (Rust Checks) never depends on this job.
+  select-runner:
+    name: Select runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      runs-on: ${{ steps.select.outputs.runs-on }}
+    steps:
+      - id: select
+        continue-on-error: true
+        uses: meabed/select-runner@3ca913ac6067da12e02b01cf4b522178f258bf29 # v3.0.0
+        with:
+          app-client-id: Iv23liL0O77mmlrJuQgw
+          app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
+          # Heavy class: no pool-x86-large runners are registered for the org yet, so it uses pool-x86.
+          labels: self-hosted, linux, x64, pool-x86
+          fallback: ubuntu-latest
+          min-idle: 1
+
+  # Routed to the self-hosted pool when a runner is idle. The pool image has no
+  # rustup, so the toolchain steps below install everything this job needs.
   rust:
     name: Rust CI
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
+    needs: [changes, select-runner]
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
+    runs-on: ${{ fromJSON(needs.select-runner.outputs.runs-on || '"ubuntu-latest"') }}
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: "sccache"
@@ -65,7 +89,10 @@ jobs:
         run: cargo run -p astro-up-compiler -- --manifests manifests --validate
 
   # Gate job: always runs, reports the required "Rust Checks" status.
-  # Passes when rust CI succeeds or was skipped (no Rust changes).
+  # Passes when rust CI succeeds, or was skipped because no Rust paths changed.
+  # A failed or cancelled rust job, a failed filter, or a rust job skipped
+  # although its paths changed fails the gate. The runner selector is
+  # deliberately not a dependency.
   check:
     name: Rust Checks
     needs: [changes, rust]
@@ -74,8 +101,24 @@ jobs:
     steps:
       - name: Gate
         env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUST_CHANGED: ${{ needs.changes.outputs.rust }}
           RUST_RESULT: ${{ needs.rust.result }}
         run: |
-          if [ "$RUST_RESULT" = "failure" ]; then
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::changes: $CHANGES_RESULT"
             exit 1
           fi
+          case "$RUST_RESULT" in
+            success) ;;
+            skipped)
+              if [ "$RUST_CHANGED" = "true" ]; then
+                echo "::error::rust was skipped although its paths changed"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::rust: $RUST_RESULT"
+              exit 1
+              ;;
+          esac
