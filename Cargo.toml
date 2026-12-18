@@ -60,3 +60,4 @@ cargo_common_metadata = "allow"
 # Nursery lints that produce false positives or are overly aggressive
 significant_drop_tightening = "allow"
 option_if_let_else = "allow"
+# pool probe
