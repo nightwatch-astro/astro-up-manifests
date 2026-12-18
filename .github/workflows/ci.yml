@@ -60,8 +60,8 @@ jobs:
         with:
           app-client-id: Iv23liL0O77mmlrJuQgw
           app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
-          # Heavy class: no pool-x86-large runners are registered for the org yet, so it uses pool-x86.
-          labels: self-hosted, linux, x64, pool-x86
+          # Heavy class: the org lists online pool-x86-large runners (4 CPU / 8 GB).
+          labels: self-hosted, linux, x64, pool-x86-large
           fallback: ubuntu-latest
           min-idle: 1
 
