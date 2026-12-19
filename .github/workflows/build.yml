@@ -1,3 +1,4 @@
+# Bespoke CI: rolling tools/latest release of the compiler and checker binaries, with provenance; not a versioned release, so no shared release block covers it.
 name: Build Tools
 
 on:
@@ -8,13 +9,17 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
 
-permissions:
-  contents: write
+permissions: {}
+
+concurrency:
+  group: build-tools
+  cancel-in-progress: false
 
 jobs:
   build:
     name: Build and publish binaries
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write # gh release create/upload
       id-token: write # OIDC identity that signs the attestation
@@ -23,7 +28,9 @@ jobs:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: "sccache"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
