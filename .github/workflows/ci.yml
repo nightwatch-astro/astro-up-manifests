@@ -2,6 +2,10 @@
 #
 # Pool routing is best-effort: when the pool is busy or unreachable, a routed job runs on
 # ubuntu-latest instead. The required check is "ci-gate / verdict". The gate never needs a selector.
+#
+# No heavy tier (docs/test-tiers.md): nothing here is heavy, and there is no release PR to gate.
+# The rolling tools/latest release (build.yml) and the catalog (pipeline.yml) come from main,
+# and a change reaches main only through the required ci-gate.
 name: CI
 
 on:
@@ -68,7 +72,7 @@ jobs:
   # Drafts select nothing.
   select-lint:
     if: ${{ github.event.pull_request.draft != true }}
-    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
     with:
       class: heavy
@@ -78,7 +82,7 @@ jobs:
 
   select-rust:
     if: ${{ github.event.pull_request.draft != true }}
-    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
     with:
       class: heavy
@@ -89,7 +93,7 @@ jobs:
   pr-title:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['pr-title'] }}
-    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
@@ -97,7 +101,7 @@ jobs:
     name: Rust Lint
     needs: [changes, select-lint]
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).lint }}
-    uses: srobroek/ci-workflows/.github/workflows/lint.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/lint.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions:
       contents: read
     with:
@@ -121,11 +125,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: srobroek/ci-workflows/actions/setup-ci@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+      - uses: srobroek/ci-workflows/actions/setup-ci@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
-      - uses: srobroek/ci-workflows/actions/test@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+      - uses: srobroek/ci-workflows/actions/test@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
         with:
           runner: nextest
       - name: Validate manifests
@@ -134,7 +138,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [changes, pr-title, lint, rust]
-    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
