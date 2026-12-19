@@ -61,10 +61,13 @@ jobs:
           set -euo pipefail
           run_rust=false
           if [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
+          # Lint and format run on PRs only: a merge group runs build and tests (docs/test-tiers.md).
+          run_lint=$run_rust
+          if [ "$EVENT" = merge_group ]; then run_lint=false; fi
           is_pr=false
           if [ "$EVENT" = pull_request ]; then is_pr=true; fi
-          plan=$(jq -nc --argjson rust "$run_rust" --argjson pr "$is_pr" \
-            '{"pr-title": $pr, lint: $rust, rust: $rust}')
+          plan=$(jq -nc --argjson rust "$run_rust" --argjson lint "$run_lint" --argjson pr "$is_pr" \
+            '{"pr-title": $pr, lint: $lint, rust: $rust}')
           echo "plan: $plan"
           echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
