@@ -1,3 +1,4 @@
+# Bespoke CI: scheduled data pipeline (version checks, catalog compile, minisign signing, provenance); it is not CI, so no shared block covers it.
 name: Manifest Pipeline
 
 on:
@@ -10,6 +11,8 @@ on:
         required: false
         type: string
 
+permissions: {}
+
 concurrency:
   group: manifest-pipeline
   cancel-in-progress: false
@@ -17,13 +20,16 @@ concurrency:
 jobs:
   pipeline:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       issues: write
       id-token: write # OIDC identity that signs the attestation
       attestations: write # publish the attestation to this repo
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download tool binaries
         env:

@@ -1,40 +1,45 @@
+# Managed CI: do not edit job logic here. Change parameters, or the shared workflows in srobroek/ci-workflows.
+#
+# Pool routing is best-effort: when the pool is busy or unreachable, a routed job runs on
+# ubuntu-latest instead. The required check is "ci-gate / verdict". The gate never needs a selector.
 name: CI
 
 on:
   pull_request:
     branches: [main]
+    # edited: a retitled PR runs pr-title again. A draft runs no jobs and ci-gate fails on it;
+    # converted_to_draft and ready_for_review start a run so the gate follows the PR state.
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   merge_group:
+
+permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
   # Never cancel a merge-queue run: the queue drops runs it no longer needs.
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
-permissions:
-  contents: read
-  pull-requests: read
-
 jobs:
-  semantic-pr:
-    name: Semantic PR Title
-    runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
-    steps:
-      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+  # The plan: one boolean per gated job. The Rust jobs run when their paths changed, on every
+  # event. ci-gate accepts a skipped job only when the plan left it out.
   changes:
     name: Detect changes
+    if: ${{ github.event.pull_request.draft != true }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      rust: ${{ steps.filter.outputs.rust }}
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
-        id: filter
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
             rust:
@@ -42,83 +47,95 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'manifests/**'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          RUST_CHANGED: ${{ steps.filter.outputs.rust }}
+        run: |
+          set -euo pipefail
+          run_rust=false
+          if [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
+          is_pr=false
+          if [ "$EVENT" = pull_request ]; then is_pr=true; fi
+          plan=$(jq -nc --argjson rust "$run_rust" --argjson pr "$is_pr" \
+            '{"pr-title": $pr, lint: $rust, rust: $rust}')
+          echo "plan: $plan"
+          echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
-  # Picks the runner for the heavy Linux build/test job. Best-effort: a selected
-  # idle runner is not reserved, and any failure here falls back to GitHub-hosted.
-  # The gate (Rust Checks) never depends on this job.
-  select-runner:
-    name: Select runner
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # One selector per heavy job. A failed selector falls back to ubuntu-latest.
+  # Drafts select nothing.
+  select-lint:
+    if: ${{ github.event.pull_request.draft != true }}
+    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
     permissions: {}
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on }}
-    steps:
-      - id: select
-        continue-on-error: true
-        uses: meabed/select-runner@3ca913ac6067da12e02b01cf4b522178f258bf29 # v3.0.0
-        with:
-          app-client-id: Iv23liL0O77mmlrJuQgw
-          app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
-          # Heavy class: the org lists online pool-x86-large runners (4 CPU / 8 GB).
-          labels: self-hosted, linux, x64, pool-x86-large
-          fallback: ubuntu-latest
-          min-idle: 1
+    with:
+      class: heavy
+      min-idle: 1 # one call per heavy job: lint
+    secrets:
+      app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
 
-  # Routed to the self-hosted pool when a runner is idle. The pool image has no
-  # rustup, so the toolchain steps below install everything this job needs.
+  select-rust:
+    if: ${{ github.event.pull_request.draft != true }}
+    uses: srobroek/ci-workflows/.github/workflows/select-runner.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    permissions: {}
+    with:
+      class: heavy
+      min-idle: 1 # one call per heavy job: rust
+    secrets:
+      app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
+
+  pr-title:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['pr-title'] }}
+    uses: srobroek/ci-workflows/.github/workflows/pr-title.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    permissions: {}
+
+  # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
+  lint:
+    name: Rust Lint
+    needs: [changes, select-lint]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).lint }}
+    uses: srobroek/ci-workflows/.github/workflows/lint.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    permissions:
+      contents: read
+    with:
+      languages: '["rust"]'
+      # Skip the repository's hooks (typos, gitleaks, file checks): CI never ran them.
+      parts: '["lang"]'
+      runs-on: ${{ needs.select-lint.outputs.runs-on || '"ubuntu-latest"' }}
+      timeout-minutes: 30
+
+  # Local job: after the tests it validates the manifests with the compiler, which no shared
+  # workflow does. It calls setup-ci and actions/test from its own steps.
   rust:
     name: Rust CI
-    needs: [changes, select-runner]
-    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.runs-on || '"ubuntu-latest"') }}
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      RUSTC_WRAPPER: "sccache"
+    needs: [changes, select-rust]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).rust }}
+    runs-on: ${{ fromJSON(needs.select-rust.outputs.runs-on || '"ubuntu-latest"') }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt, clippy
-      - uses: taiki-e/install-action@nextest
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo nextest run --workspace
+          persist-credentials: false
+      - uses: srobroek/ci-workflows/actions/setup-ci@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+        with:
+          tools: rust@stable
+          cargo-tools: cargo-nextest
+      - uses: srobroek/ci-workflows/actions/test@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+        with:
+          runner: nextest
       - name: Validate manifests
-        run: cargo run -p astro-up-compiler -- --manifests manifests --validate
+        run: cargo run --locked -p astro-up-compiler -- --manifests manifests --validate
 
-  # Gate job: always runs, reports the required "Rust Checks" status.
-  # Passes when rust CI succeeds, or was skipped because no Rust paths changed.
-  # A failed or cancelled rust job, a failed filter, or a rust job skipped
-  # although its paths changed fails the gate. The runner selector is
-  # deliberately not a dependency.
-  check:
-    name: Rust Checks
-    needs: [changes, rust]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Gate
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          RUST_CHANGED: ${{ needs.changes.outputs.rust }}
-          RUST_RESULT: ${{ needs.rust.result }}
-        run: |
-          if [ "$CHANGES_RESULT" != "success" ]; then
-            echo "::error::changes: $CHANGES_RESULT"
-            exit 1
-          fi
-          case "$RUST_RESULT" in
-            success) ;;
-            skipped)
-              if [ "$RUST_CHANGED" = "true" ]; then
-                echo "::error::rust was skipped although its paths changed"
-                exit 1
-              fi
-              ;;
-            *)
-              echo "::error::rust: $RUST_RESULT"
-              exit 1
-              ;;
-          esac
+  ci-gate:
+    if: ${{ always() }}
+    needs: [changes, pr-title, lint, rust]
+    uses: srobroek/ci-workflows/.github/workflows/ci-gate.yml@27d979ef9ecb8f83dadc5ff693a66b48b36ec86d # v1.2.0
+    permissions: {}
+    with:
+      needs: ${{ toJSON(needs) }}
+      plan: ${{ needs.changes.outputs.plan }}
