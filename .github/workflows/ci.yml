@@ -7,9 +7,9 @@ name: CI
 on:
   pull_request:
     branches: [main]
-    # edited: a retitled PR runs pr-title again. ready_for_review: a draft runs nothing and
-    # ci-gate fails on it.
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    # edited: a retitled PR runs pr-title again. A draft runs no jobs and ci-gate fails on it;
+    # converted_to_draft and ready_for_review start a run so the gate follows the PR state.
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main]
   merge_group:
@@ -22,9 +22,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
-  # The plan: one boolean per gated job. A pull request runs the Rust jobs when their paths
-  # changed. Pushes and the merge queue run every job. ci-gate accepts a skipped job only when
-  # the plan left it out.
+  # The plan: one boolean per gated job. The Rust jobs run when their paths changed, on every
+  # event. ci-gate accepts a skipped job only when the plan left it out.
   changes:
     name: Detect changes
     if: ${{ github.event.pull_request.draft != true }}
@@ -36,8 +35,10 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: filter
-        if: ${{ github.event_name == 'pull_request' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: |
@@ -55,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           run_rust=false
-          if [ "$EVENT" != pull_request ] || [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
+          if [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
           is_pr=false
           if [ "$EVENT" = pull_request ]; then is_pr=true; fi
           plan=$(jq -nc --argjson rust "$run_rust" --argjson pr "$is_pr" \
