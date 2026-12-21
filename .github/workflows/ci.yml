@@ -97,7 +97,7 @@ jobs:
             docs/**
             **/*.md
             .github/ISSUE_TEMPLATE/**
-            LICENSE*
+            LICENSE
             manifests/**
             assets/icons/**
       # Test each crate once. When the catalog lane is on, the catalog job runs the compiler

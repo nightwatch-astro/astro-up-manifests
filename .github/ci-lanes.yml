@@ -17,7 +17,7 @@ lanes:
       - "!assets/icons/**"
       - "!docs/**"
       - "!**/*.md"
-      - "!LICENSE*"
+      - "!LICENSE"
       - "!.github/ISSUE_TEMPLATE/**"
   # Tests of the Rust workspace.
   rust:
@@ -27,7 +27,7 @@ lanes:
       - "!assets/icons/**"
       - "!docs/**"
       - "!**/*.md"
-      - "!LICENSE*"
+      - "!LICENSE"
       - "!.github/ISSUE_TEMPLATE/**"
   # Catalog data: the compiler tests load and compile the real manifests and icons, and run the
   # CLI validation on them. The rust job leaves the compiler out when this lane is on, so each
