@@ -2,7 +2,8 @@
 #
 # CodeQL runs nightly and on a published, non-prerelease release. Never on pull_request,
 # merge_group or push. No ruleset requires CodeQL: its results land in code scanning, its
-# failures on this run.
+# failures on this run. The nightly scan is the coverage for the rolling updates: build.yml and
+# pipeline.yml replace assets on an existing tag, which publishes no release.
 name: codeql
 
 on:

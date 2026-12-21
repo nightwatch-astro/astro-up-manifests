@@ -1,6 +1,7 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# The required check is "ci-gate / verdict".
+# The required check is "ci-gate / verdict". Runner routing is best-effort and absent here:
+# this public repository runs every job on ubuntu-latest.
 #
 # No heavy tier (docs/test-tiers.md): nothing here is heavy, and there is no release PR to gate.
 # The rolling tools/latest release (build.yml) and the catalog (pipeline.yml) come from main,
@@ -16,6 +17,10 @@ on:
   push:
     branches: [main]
   merge_group:
+  # The nightly run tests the whole workspace.
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
 
 permissions: {}
 
@@ -25,62 +30,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
-  # The plan: one boolean per gated job. The Rust jobs run when their paths changed, on every
-  # event. ci-gate accepts a skipped job only when the plan left it out.
-  changes:
-    name: Detect changes
+  # The plan: one boolean per lane of .github/ci-lanes.yml. ci-gate accepts a skipped job only
+  # when the plan left it out. A draft runs no jobs and ci-gate fails on it.
+  plan:
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      plan: ${{ steps.plan.outputs.plan }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            rust:
-              - 'crates/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'manifests/**'
-              - 'rust-toolchain.toml'
-              - '.github/workflows/ci.yml'
-      - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          RUST_CHANGED: ${{ steps.filter.outputs.rust }}
-        run: |
-          set -euo pipefail
-          run_rust=false
-          if [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
-          # Lint and format run on PRs only (docs/test-tiers.md).
-          run_lint=$run_rust
-          if [ "$EVENT" != pull_request ]; then run_lint=false; fi
-          is_pr=false
-          if [ "$EVENT" = pull_request ]; then is_pr=true; fi
-          plan=$(jq -nc --argjson rust "$run_rust" --argjson lint "$run_lint" --argjson pr "$is_pr" \
-            '{"pr-title": $pr, lint: $lint, rust: $rust}')
-          echo "plan: $plan"
-          echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
   pr-title:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['pr-title'] }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
     uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
   lint:
     name: Rust Lint
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).lint }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
     uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
@@ -90,12 +58,13 @@ jobs:
       parts: '["lang"]'
       timeout-minutes: 30
 
-  # Local job: after the tests it validates the manifests with the compiler, which no shared
-  # workflow does. It calls setup-ci and actions/test from its own steps.
+  # Local job: it calls setup-ci, actions/affected and actions/test from its own steps. A pull
+  # request tests only the crates it touches and their dependents (docs/affected.md). Every other
+  # event (merge queue, push, nightly, dispatch) runs the whole workspace with no filter.
   rust:
     name: Rust CI
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).rust }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -104,21 +73,86 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The selection diffs against the base commit, so a pull request needs the history.
+          fetch-depth: 0
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
+      # mode merge_group on a pull request selects the modified crates and their dependents: a
+      # change to crates/shared must still run the compiler and checker tests. A workspace
+      # Cargo, toolchain, .cargo or CI file selects everything, and so does any selection error.
+      # unmapped: all widens a path that no crate owns (a new tool file, a config) to the whole
+      # workspace, so no path escapes the tests. ignore replaces the default list: it keeps the
+      # defaults and adds the catalog data, which the catalog job tests. Keep it in step with
+      # the lint and rust lanes of .github/ci-lanes.yml.
+      - id: affected
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: sjors-agentic/ci-workflows/actions/affected@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        with:
+          languages: '["rust"]'
+          mode: merge_group
+          unmapped: all
+          ignore: |
+            docs/**
+            **/*.md
+            .github/ISSUE_TEMPLATE/**
+            LICENSE
+            manifests/**
+            assets/icons/**
+      # Test each crate once. When the catalog lane is on, the catalog job runs the compiler
+      # tests, so this job leaves astro-up-compiler out: the selected packages minus the
+      # compiler, or the whole workspace except it. Where the affected step did not run (every
+      # event but a pull request) or failed, its output is empty: the whole workspace, no filter.
+      - id: select
+        env:
+          CATALOG: ${{ fromJSON(needs.plan.outputs.lanes).catalog }}
+          SELECTION: ${{ steps.affected.outputs.rust || '{"all":true,"empty":false,"args":"","packages":[]}' }}
+        run: |
+          all=$(jq -r '.all' <<<"$SELECTION")
+          if [ "$CATALOG" = true ] && [ "$all" = true ]; then
+            args='--exclude astro-up-compiler'
+            skip=false
+          elif [ "$CATALOG" = true ]; then
+            args=$(jq -r '[.packages[] | select(. != "astro-up-compiler") | "-p " + .] | join(" ")' <<<"$SELECTION")
+            if [ -n "$args" ]; then skip=false; else skip=true; fi
+          else
+            args=$(jq -r '.args' <<<"$SELECTION")
+            skip=$(jq -r '.empty' <<<"$SELECTION")
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it.
       - uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        if: ${{ steps.select.outputs.skip != 'true' }}
         with:
           runner: nextest
-      - name: Validate manifests
-        run: cargo run --locked -p astro-up-compiler -- --manifests manifests --validate
+          args: ${{ steps.select.outputs.args }}
+
+  # Catalog data in a pull request: the compiler tests, with no Clippy. They include the
+  # manifest uniqueness checks and the CLI --validate run on the real catalog
+  # (crates/compiler/tests/validation_mode.rs), so no separate validate step is needed. The rust
+  # job leaves the compiler out while this job is on, so a pull request that changes a crate and
+  # a manifest tests each crate once.
+  catalog:
+    name: Catalog
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).catalog }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+    permissions:
+      contents: read
+    with:
+      runner: nextest
+      args: -p astro-up-compiler
+      setup: '{"tools": "rust@stable"}'
+      name: catalog
 
   ci-gate:
     if: ${{ always() }}
-    needs: [changes, pr-title, lint, rust]
+    needs: [plan, pr-title, lint, rust, catalog]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
-      plan: ${{ needs.changes.outputs.plan }}
+      plan: ${{ needs.plan.outputs.lanes }}
+      planner: plan

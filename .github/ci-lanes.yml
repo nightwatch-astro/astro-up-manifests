@@ -1,0 +1,46 @@
+# Lanes for plan.yml (sjors-agentic/ci-workflows docs/plan.md). A lane name is the id of the
+# ci.yml job it selects.
+#
+# lint and rust select every path except the excluded ones, so a path no lane names (a Cargo
+# config, a new tool file) still runs the Rust checks. The excluded paths are documentation and
+# catalog data. Keep the exclusions in step with `ignore:` of the affected step in ci.yml.
+lanes:
+  # PR title check; a merge group and a push have no title to check.
+  pr-title:
+    events: [pull_request]
+  # fmt and clippy over the workspace.
+  lint:
+    events: [pull_request]
+    paths:
+      - "**"
+      - "!manifests/**"
+      - "!assets/icons/**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - "!.github/ISSUE_TEMPLATE/**"
+  # Tests of the Rust workspace.
+  rust:
+    paths:
+      - "**"
+      - "!manifests/**"
+      - "!assets/icons/**"
+      - "!docs/**"
+      - "!**/*.md"
+      - "!LICENSE"
+      - "!.github/ISSUE_TEMPLATE/**"
+  # Catalog data: the compiler tests load and compile the real manifests and icons, and run the
+  # CLI validation on them. The rust job leaves the compiler out when this lane is on, so each
+  # crate is tested once.
+  catalog:
+    events: [pull_request]
+    paths:
+      - "manifests/**"
+      - "assets/icons/**"
+# Every event that is not a pull request runs the rust lane, whatever changed: the queue's
+# full suite covers the catalog too, so the catalog lane is pull_request only.
+force:
+  merge_group: all
+  push: all
+  schedule: all
+  workflow_dispatch: all
