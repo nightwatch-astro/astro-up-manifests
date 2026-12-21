@@ -17,6 +17,10 @@ on:
   push:
     branches: [main]
   merge_group:
+  # The nightly run tests the whole workspace.
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
 
 permissions: {}
 
@@ -54,7 +58,9 @@ jobs:
       parts: '["lang"]'
       timeout-minutes: 30
 
-  # Local job: it calls setup-ci and actions/test from its own steps.
+  # Local job: it calls setup-ci, actions/affected and actions/test from its own steps. A pull
+  # request tests only the crates it touches and their dependents (docs/affected.md). Every other
+  # event (merge queue, push, nightly, dispatch) runs the whole workspace with no filter.
   rust:
     name: Rust CI
     needs: plan
@@ -67,13 +73,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The selection diffs against the base commit, so a pull request needs the history.
+          fetch-depth: 0
       - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
+      # mode merge_group on a pull request selects the modified crates and their dependents: a
+      # change to crates/shared must still run the compiler and checker tests. A workspace
+      # Cargo, toolchain or CI file selects everything, and so does any selection error.
+      # Catalog data is the catalog lane's job (unmapped: ignore).
+      - id: affected
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: sjors-agentic/ci-workflows/actions/affected@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        with:
+          languages: '["rust"]'
+          mode: merge_group
+          unmapped: ignore
+      # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it. Where
+      # the affected step did not run (every event but a pull request) or failed, the output is
+      # empty: no filter, the whole workspace.
       - uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+        if: ${{ !fromJSON(steps.affected.outputs.rust || '{"empty":false}').empty }}
         with:
           runner: nextest
+          args: ${{ fromJSON(steps.affected.outputs.rust || '{"args":""}').args }}
 
   # Catalog-only pull requests: the compiler tests, with no Clippy and no checker tests. They
   # include the manifest uniqueness checks and the CLI --validate run on the real catalog
