@@ -1,0 +1,27 @@
+# Lanes for plan.yml (sjors-agentic/ci-workflows docs/plan.md). A lane name is the id of the
+# ci.yml job it selects.
+lanes:
+  # PR title check; a merge group and a push have no title to check.
+  pr-title:
+    events: [pull_request]
+  # fmt and clippy over the workspace.
+  lint:
+    events: [pull_request]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "manifests/**"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
+      - ".github/ci-lanes.yml"
+  # Tests of the Rust workspace and, through the compiler tests, the manifests.
+  rust:
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "manifests/**"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
+      - ".github/ci-lanes.yml"

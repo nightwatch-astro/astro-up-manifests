@@ -1,6 +1,7 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# The required check is "ci-gate / verdict".
+# The required check is "ci-gate / verdict". Runner routing is best-effort and absent here:
+# this public repository runs every job on ubuntu-latest.
 #
 # No heavy tier (docs/test-tiers.md): nothing here is heavy, and there is no release PR to gate.
 # The rolling tools/latest release (build.yml) and the catalog (pipeline.yml) come from main,
@@ -25,62 +26,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
-  # The plan: one boolean per gated job. The Rust jobs run when their paths changed, on every
-  # event. ci-gate accepts a skipped job only when the plan left it out.
-  changes:
-    name: Detect changes
+  # The plan: one boolean per lane of .github/ci-lanes.yml. ci-gate accepts a skipped job only
+  # when the plan left it out. A draft runs no jobs and ci-gate fails on it.
+  plan:
     if: ${{ github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      plan: ${{ steps.plan.outputs.plan }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: filter
-        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        with:
-          filters: |
-            rust:
-              - 'crates/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'manifests/**'
-              - 'rust-toolchain.toml'
-              - '.github/workflows/ci.yml'
-      - id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          RUST_CHANGED: ${{ steps.filter.outputs.rust }}
-        run: |
-          set -euo pipefail
-          run_rust=false
-          if [ "$RUST_CHANGED" = true ]; then run_rust=true; fi
-          # Lint and format run on PRs only (docs/test-tiers.md).
-          run_lint=$run_rust
-          if [ "$EVENT" != pull_request ]; then run_lint=false; fi
-          is_pr=false
-          if [ "$EVENT" = pull_request ]; then is_pr=true; fi
-          plan=$(jq -nc --argjson rust "$run_rust" --argjson lint "$run_lint" --argjson pr "$is_pr" \
-            '{"pr-title": $pr, lint: $lint, rust: $rust}')
-          echo "plan: $plan"
-          echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
   pr-title:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['pr-title'] }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
     uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
   lint:
     name: Rust Lint
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).lint }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
     uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
@@ -94,8 +58,8 @@ jobs:
   # workflow does. It calls setup-ci and actions/test from its own steps.
   rust:
     name: Rust CI
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).rust }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).rust }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -116,9 +80,10 @@ jobs:
 
   ci-gate:
     if: ${{ always() }}
-    needs: [changes, pr-title, lint, rust]
+    needs: [plan, pr-title, lint, rust]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
-      plan: ${{ needs.changes.outputs.plan }}
+      plan: ${{ needs.plan.outputs.lanes }}
+      planner: plan
