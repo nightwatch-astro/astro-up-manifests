@@ -1,7 +1,6 @@
 # Managed CI: do not edit job logic here. Change parameters, or the shared workflows in sjors-agentic/ci-workflows.
 #
-# Pool routing is best-effort: when the pool is busy or unreachable, a routed job runs on
-# ubuntu-latest instead. The required check is "ci-gate / verdict". The gate never needs a selector.
+# The required check is "ci-gate / verdict".
 #
 # No heavy tier (docs/test-tiers.md): nothing here is heavy, and there is no release PR to gate.
 # The rolling tools/latest release (build.yml) and the catalog (pipeline.yml) come from main,
@@ -71,56 +70,33 @@ jobs:
           echo "plan: $plan"
           echo "plan=$plan" >> "$GITHUB_OUTPUT"
 
-  # One selector per heavy job. A failed selector falls back to ubuntu-latest.
-  # Drafts select nothing.
-  select-lint:
-    if: ${{ github.event.pull_request.draft != true }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/select-runner.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
-    permissions: {}
-    with:
-      class: heavy
-      min-idle: 1 # one call per heavy job: lint
-    secrets:
-      app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
-
-  select-rust:
-    if: ${{ github.event.pull_request.draft != true }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/select-runner.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
-    permissions: {}
-    with:
-      class: heavy
-      min-idle: 1 # one call per heavy job: rust
-    secrets:
-      app-private-key: ${{ secrets.RUNNER_SELECT_APP_KEY }}
-
   pr-title:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
   lint:
     name: Rust Lint
-    needs: [changes, select-lint]
+    needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions:
       contents: read
     with:
       languages: '["rust"]'
       # Skip the repository's hooks (typos, gitleaks, file checks): CI never ran them.
       parts: '["lang"]'
-      runs-on: ${{ needs.select-lint.outputs.runs-on || '"ubuntu-latest"' }}
       timeout-minutes: 30
 
   # Local job: after the tests it validates the manifests with the compiler, which no shared
   # workflow does. It calls setup-ci and actions/test from its own steps.
   rust:
     name: Rust CI
-    needs: [changes, select-rust]
+    needs: changes
     if: ${{ !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.plan).rust }}
-    runs-on: ${{ fromJSON(needs.select-rust.outputs.runs-on || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
@@ -128,11 +104,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
-      - uses: sjors-agentic/ci-workflows/actions/test@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+      - uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           runner: nextest
       - name: Validate manifests
@@ -141,7 +117,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [changes, pr-title, lint, rust]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@4f60ce152d6d3c9d9a1a76c2c806bd5515180d1b # v1.4.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
