@@ -4,24 +4,36 @@ lanes:
   # PR title check; a merge group and a push have no title to check.
   pr-title:
     events: [pull_request]
-  # fmt and clippy over the workspace.
+  # fmt and clippy over the workspace. Catalog data (manifests, icons) never reaches Clippy.
   lint:
     events: [pull_request]
     paths:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "manifests/**"
       - "rust-toolchain.toml"
       - ".github/workflows/ci.yml"
       - ".github/ci-lanes.yml"
-  # Tests of the Rust workspace and, through the compiler tests, the manifests.
+  # Tests of the Rust workspace.
   rust:
     paths:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "manifests/**"
       - "rust-toolchain.toml"
       - ".github/workflows/ci.yml"
       - ".github/ci-lanes.yml"
+  # Catalog data: the compiler tests load and compile the real manifests and icons, and run the
+  # CLI validation on them. Cargo metadata does not own these files, so route them here.
+  catalog:
+    events: [pull_request]
+    paths:
+      - "manifests/**"
+      - "assets/icons/**"
+# Every event that is not a pull request runs the rust lane, whatever changed: the queue's
+# full suite covers the catalog too, so the catalog lane is pull_request only.
+force:
+  merge_group: all
+  push: all
+  schedule: all
+  workflow_dispatch: all

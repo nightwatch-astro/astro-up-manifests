@@ -54,8 +54,7 @@ jobs:
       parts: '["lang"]'
       timeout-minutes: 30
 
-  # Local job: after the tests it validates the manifests with the compiler, which no shared
-  # workflow does. It calls setup-ci and actions/test from its own steps.
+  # Local job: it calls setup-ci and actions/test from its own steps.
   rust:
     name: Rust CI
     needs: plan
@@ -75,12 +74,26 @@ jobs:
       - uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           runner: nextest
-      - name: Validate manifests
-        run: cargo run --locked -p astro-up-compiler -- --manifests manifests --validate
+
+  # Catalog-only pull requests: the compiler tests, with no Clippy and no checker tests. They
+  # include the manifest uniqueness checks and the CLI --validate run on the real catalog
+  # (crates/compiler/tests/validation_mode.rs), so no separate validate step is needed.
+  catalog:
+    name: Catalog
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).catalog }}
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
+    permissions:
+      contents: read
+    with:
+      runner: nextest
+      args: -p astro-up-compiler
+      setup: '{"tools": "rust@stable"}'
+      name: catalog
 
   ci-gate:
     if: ${{ always() }}
-    needs: [plan, pr-title, lint, rust]
+    needs: [plan, pr-title, lint, rust, catalog]
     uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
     permissions: {}
     with:
