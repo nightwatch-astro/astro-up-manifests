@@ -81,27 +81,59 @@ jobs:
           cargo-tools: cargo-nextest
       # mode merge_group on a pull request selects the modified crates and their dependents: a
       # change to crates/shared must still run the compiler and checker tests. A workspace
-      # Cargo, toolchain or CI file selects everything, and so does any selection error.
-      # Catalog data is the catalog lane's job (unmapped: ignore).
+      # Cargo, toolchain, .cargo or CI file selects everything, and so does any selection error.
+      # unmapped: all widens a path that no crate owns (a new tool file, a config) to the whole
+      # workspace, so no path escapes the tests. ignore replaces the default list: it keeps the
+      # defaults and adds the catalog data, which the catalog job tests. Keep it in step with
+      # the lint and rust lanes of .github/ci-lanes.yml.
       - id: affected
         if: ${{ github.event_name == 'pull_request' }}
         uses: sjors-agentic/ci-workflows/actions/affected@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
         with:
           languages: '["rust"]'
           mode: merge_group
-          unmapped: ignore
-      # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it. Where
-      # the affected step did not run (every event but a pull request) or failed, the output is
-      # empty: no filter, the whole workspace.
+          unmapped: all
+          ignore: |
+            docs/**
+            **/*.md
+            .github/ISSUE_TEMPLATE/**
+            LICENSE*
+            manifests/**
+            assets/icons/**
+      # Test each crate once. When the catalog lane is on, the catalog job runs the compiler
+      # tests, so this job leaves astro-up-compiler out: the selected packages minus the
+      # compiler, or the whole workspace except it. Where the affected step did not run (every
+      # event but a pull request) or failed, its output is empty: the whole workspace, no filter.
+      - id: select
+        env:
+          CATALOG: ${{ fromJSON(needs.plan.outputs.lanes).catalog }}
+          SELECTION: ${{ steps.affected.outputs.rust || '{"all":true,"empty":false,"args":"","packages":[]}' }}
+        run: |
+          all=$(jq -r '.all' <<<"$SELECTION")
+          if [ "$CATALOG" = true ] && [ "$all" = true ]; then
+            args='--exclude astro-up-compiler'
+            skip=false
+          elif [ "$CATALOG" = true ]; then
+            args=$(jq -r '[.packages[] | select(. != "astro-up-compiler") | "-p " + .] | join(" ")' <<<"$SELECTION")
+            if [ -n "$args" ]; then skip=false; else skip=true; fi
+          else
+            args=$(jq -r '.args' <<<"$SELECTION")
+            skip=$(jq -r '.empty' <<<"$SELECTION")
+          fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+      # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it.
       - uses: sjors-agentic/ci-workflows/actions/test@0308ae804508bd405d77868001da64adb1812953 # v3.0.0
-        if: ${{ !fromJSON(steps.affected.outputs.rust || '{"empty":false}').empty }}
+        if: ${{ steps.select.outputs.skip != 'true' }}
         with:
           runner: nextest
-          args: ${{ fromJSON(steps.affected.outputs.rust || '{"args":""}').args }}
+          args: ${{ steps.select.outputs.args }}
 
-  # Catalog-only pull requests: the compiler tests, with no Clippy and no checker tests. They
-  # include the manifest uniqueness checks and the CLI --validate run on the real catalog
-  # (crates/compiler/tests/validation_mode.rs), so no separate validate step is needed.
+  # Catalog data in a pull request: the compiler tests, with no Clippy. They include the
+  # manifest uniqueness checks and the CLI --validate run on the real catalog
+  # (crates/compiler/tests/validation_mode.rs), so no separate validate step is needed. The rust
+  # job leaves the compiler out while this job is on, so a pull request that changes a crate and
+  # a manifest tests each crate once.
   catalog:
     name: Catalog
     needs: plan
