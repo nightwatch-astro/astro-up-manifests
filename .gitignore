@@ -11,3 +11,4 @@ catalog.db.minisig
 versions/*
 !versions/.gitkeep
 lifecycle-results/
+.task/
