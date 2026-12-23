@@ -34,14 +34,14 @@ jobs:
   # when the plan left it out. A draft runs no jobs and ci-gate fails on it.
   plan:
     if: ${{ github.event.pull_request.draft != true }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
 
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
@@ -49,13 +49,20 @@ jobs:
     name: Rust Lint
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
     with:
       languages: '["rust"]'
       # Skip the repository's hooks (typos, gitleaks, file checks): CI never ran them.
       parts: '["lang"]'
+      hygiene: all
+      hygiene-vulture-paths: scripts
+      # Agent tooling and frozen design specs: not product code.
+      hygiene-exclude-paths: |
+        .claude/**
+        .specify/**
+        specs/**
       timeout-minutes: 30
 
   # Local job: it calls setup-ci, actions/affected and actions/test from its own steps. A pull
@@ -75,7 +82,7 @@ jobs:
           persist-credentials: false
           # The selection diffs against the base commit, so a pull request needs the history.
           fetch-depth: 0
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
@@ -93,7 +100,7 @@ jobs:
       # the lint and rust lanes of .github/ci-lanes.yml.
       - id: affected
         if: ${{ github.event_name == 'pull_request' }}
-        uses: sjors-agentic/ci-workflows/actions/affected@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+        uses: sjors-agentic/ci-workflows/actions/affected@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
         with:
           languages: '["rust"]'
           mode: merge_group
@@ -128,7 +135,7 @@ jobs:
           echo "args=$args" >> "$GITHUB_OUTPUT"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
       # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it.
-      - uses: sjors-agentic/ci-workflows/actions/test@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+      - uses: sjors-agentic/ci-workflows/actions/test@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
         if: ${{ steps.select.outputs.skip != 'true' }}
         with:
           runner: nextest
@@ -143,7 +150,7 @@ jobs:
     name: Catalog
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).catalog }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions:
       contents: read
     with:
@@ -155,7 +162,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [plan, pr-title, lint, rust, catalog]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@16834d4a6a9f9ac5842d8d380c5cdaac929750f2 # v3.6.0
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@544f376abd2b5c105f52408287f6cd5b649e809c # v3.7.0
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
