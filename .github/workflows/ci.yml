@@ -34,14 +34,14 @@ jobs:
   # when the plan left it out. A draft runs no jobs and ci-gate fails on it.
   plan:
     if: ${{ github.event.pull_request.draft != true }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/plan.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
 
   pr-title:
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes)['pr-title'] }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/pr-title.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions: {}
 
   # Built-in Rust checks: cargo fmt, then clippy over the workspace with -D warnings.
@@ -49,7 +49,7 @@ jobs:
     name: Rust Lint
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).lint }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/lint.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
     with:
@@ -75,7 +75,7 @@ jobs:
           persist-credentials: false
           # The selection diffs against the base commit, so a pull request needs the history.
           fetch-depth: 0
-      - uses: sjors-agentic/ci-workflows/actions/setup-ci@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+      - uses: sjors-agentic/ci-workflows/actions/setup-ci@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
@@ -93,7 +93,7 @@ jobs:
       # the lint and rust lanes of .github/ci-lanes.yml.
       - id: affected
         if: ${{ github.event_name == 'pull_request' }}
-        uses: sjors-agentic/ci-workflows/actions/affected@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+        uses: sjors-agentic/ci-workflows/actions/affected@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         with:
           languages: '["rust"]'
           mode: merge_group
@@ -128,7 +128,7 @@ jobs:
           echo "args=$args" >> "$GITHUB_OUTPUT"
           echo "skip=$skip" >> "$GITHUB_OUTPUT"
       # An empty selection skips the tests; the job still succeeds, so ci-gate accepts it.
-      - uses: sjors-agentic/ci-workflows/actions/test@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+      - uses: sjors-agentic/ci-workflows/actions/test@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
         if: ${{ steps.select.outputs.skip != 'true' }}
         with:
           runner: nextest
@@ -143,7 +143,7 @@ jobs:
     name: Catalog
     needs: plan
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.lanes).catalog }}
-    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/test.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions:
       contents: read
     with:
@@ -155,7 +155,7 @@ jobs:
   ci-gate:
     if: ${{ always() }}
     needs: [plan, pr-title, lint, rust, catalog]
-    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@788846eab4f001dc2728fefd84ce406f16c8dcc2 # v3.5.1
+    uses: sjors-agentic/ci-workflows/.github/workflows/ci-gate.yml@eb63735ff426eb8373feadb52f2de828c5398242 # v3.5.2
     permissions: {}
     with:
       needs: ${{ toJSON(needs) }}
