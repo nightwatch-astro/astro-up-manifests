@@ -68,6 +68,103 @@ def qa(items):
     return "[" + ", ".join(q(i) for i in items) + "]"
 
 
+def write_header(f, old, pkg_id, category_from_dir):
+    f.write("manifest_version = 1\n")
+    f.write(f"id = {q(pkg_id)}\n")
+    f.write(f"name = {q(old.get('name', pkg_id))}\n")
+
+    for key in ["description", "publisher", "homepage"]:
+        val = old.get(key, "")
+        if val:
+            f.write(f"{key} = {q(val)}\n")
+
+    f.write(f"category = {q(old.get('category', category_from_dir))}\n")
+    f.write(f"type = {q(old.get('type', 'application'))}\n")
+    f.write(f"slug = {q(old.get('slug', pkg_id))}\n")
+
+    for key in ["tags", "aliases"]:
+        val = old.get(key, [])
+        if val:
+            f.write(f"{key} = {qa(val)}\n")
+
+    if old.get("license"):
+        f.write(f"license = {q(old['license'])}\n")
+
+
+def map_detection_method(detection):
+    return DETECTION_METHOD_MAP.get(detection.get("method", ""), detection.get("method", ""))
+
+
+def write_detection(f, detection):
+    f.write("\n[detection]\n")
+    f.write(f"method = {q(map_detection_method(detection))}\n")
+    for old_key, new_key in [
+        ("file_path", "path"),
+        ("registry_key", "registry_key"),
+        ("registry_value", "registry_value"),
+    ]:
+        if old_key in detection:
+            f.write(f"{new_key} = {q(detection[old_key])}\n")
+    if detection.get("file_version"):
+        f.write("file_version = true\n")
+
+    fallback = detection.get("fallback", {})
+    if fallback:
+        f.write(f"fallback_method = {q(map_detection_method(fallback))}\n")
+        if "file_path" in fallback:
+            f.write(f"fallback_path = {q(fallback['file_path'])}\n")
+
+
+def write_install(f, install):
+    f.write("\n[install]\n")
+    method = INSTALL_METHOD_MAP.get(install.get("method", "exe"), install.get("method", "exe"))
+    f.write(f"method = {q(method)}\n")
+    if install.get("scope"):
+        f.write(f"scope = {q(install['scope'])}\n")
+    if install.get("elevation", method in ("msi", "exe")):
+        f.write("elevation = true\n")
+
+    quiet_args = install.get("quiet_args", [])
+    if quiet_args:
+        f.write("\n[install.switches]\n")
+        f.write(f"silent = {q(' '.join(quiet_args))}\n")
+
+
+def write_checkver(f, remote):
+    """Write [checkver] (and [checkver.autoupdate]) from the old [remote] table."""
+    provider = map_provider(remote)
+    f.write("\n[checkver]\n")
+    f.write(f"provider = {q(provider)}\n")
+
+    if provider in ("github", "gitlab"):
+        for key in ["owner", "repo"]:
+            if key in remote:
+                f.write(f"{key} = {q(remote[key])}\n")
+
+    scrape_url = remote.get("scrape_url", remote.get("url", remote.get("download_page", "")))
+    if scrape_url and provider in ("html_scrape", "browser_scrape", "direct_url", "http_head", "pe_download"):
+        f.write(f"url = {q(scrape_url)}\n")
+
+    scrape_regex = remote.get("scrape_regex", remote.get("regex", ""))
+    if scrape_regex:
+        # Use single-quoted literal string for regex (no escape processing)
+        f.write(f"regex = '{scrape_regex}'\n")
+
+    download_url = remote.get("download_url", remote.get("url", ""))
+    if download_url and provider not in ("github", "gitlab"):
+        f.write("\n[checkver.autoupdate]\n")
+        f.write(f"url = {q(download_url)}\n")
+
+
+def write_hardware(f, hardware):
+    f.write("\n[hardware]\n")
+    for key in ["device_class", "inf_provider"]:
+        if key in hardware:
+            f.write(f"{key} = {q(hardware[key])}\n")
+    if hardware.get("vid_pid"):
+        f.write(f"vid_pid = {qa(hardware['vid_pid'])}\n")
+
+
 def convert_manifest(old_path, new_path, category_from_dir):
     with open(old_path, "rb") as f:
         old = tomllib.load(f)
@@ -78,113 +175,32 @@ def convert_manifest(old_path, new_path, category_from_dir):
         return False
 
     with open(new_path, "w") as f:
-        f.write(f"manifest_version = 1\n")
-        f.write(f"id = {q(pkg_id)}\n")
-        f.write(f"name = {q(old.get('name', pkg_id))}\n")
+        write_header(f, old, pkg_id, category_from_dir)
 
-        for key in ["description", "publisher", "homepage"]:
-            val = old.get(key, "")
-            if val:
-                f.write(f"{key} = {q(val)}\n")
-
-        f.write(f"category = {q(old.get('category', category_from_dir))}\n")
-        f.write(f"type = {q(old.get('type', 'application'))}\n")
-        f.write(f"slug = {q(old.get('slug', pkg_id))}\n")
-
-        for key in ["tags", "aliases"]:
-            val = old.get(key, [])
-            if val:
-                f.write(f"{key} = {qa(val)}\n")
-
-        if old.get("license"):
-            f.write(f"license = {q(old['license'])}\n")
-
-        # Detection
         detection = old.get("detection", {})
         if detection:
-            f.write(f"\n[detection]\n")
-            method = DETECTION_METHOD_MAP.get(detection.get("method", ""), detection.get("method", ""))
-            f.write(f"method = {q(method)}\n")
-            if "file_path" in detection:
-                f.write(f"path = {q(detection['file_path'])}\n")
-            if "registry_key" in detection:
-                f.write(f"registry_key = {q(detection['registry_key'])}\n")
-            if "registry_value" in detection:
-                f.write(f"registry_value = {q(detection['registry_value'])}\n")
-            if detection.get("file_version"):
-                f.write(f"file_version = true\n")
+            write_detection(f, detection)
 
-            fallback = detection.get("fallback", {})
-            if fallback:
-                fb_method = DETECTION_METHOD_MAP.get(fallback.get("method", ""), fallback.get("method", ""))
-                f.write(f"fallback_method = {q(fb_method)}\n")
-                if "file_path" in fallback:
-                    f.write(f"fallback_path = {q(fallback['file_path'])}\n")
-
-        # Install
-        install = old.get("install", {})
-        f.write(f"\n[install]\n")
-        method = INSTALL_METHOD_MAP.get(install.get("method", "exe"), install.get("method", "exe"))
-        f.write(f"method = {q(method)}\n")
-        if install.get("scope"):
-            f.write(f"scope = {q(install['scope'])}\n")
-        if install.get("elevation", method in ("msi", "exe")):
-            f.write(f"elevation = true\n")
-
-        quiet_args = install.get("quiet_args", [])
-        if quiet_args:
-            args_str = " ".join(quiet_args)
-            f.write(f"\n[install.switches]\n")
-            f.write(f"silent = {q(args_str)}\n")
+        write_install(f, old.get("install", {}))
 
         # Checkver (from [remote])
         remote = old.get("remote", {})
         if remote:
-            provider = map_provider(remote)
-            f.write(f"\n[checkver]\n")
-            f.write(f"provider = {q(provider)}\n")
+            write_checkver(f, remote)
 
-            if provider in ("github", "gitlab"):
-                if "owner" in remote:
-                    f.write(f"owner = {q(remote['owner'])}\n")
-                if "repo" in remote:
-                    f.write(f"repo = {q(remote['repo'])}\n")
-
-            scrape_url = remote.get("scrape_url", remote.get("url", remote.get("download_page", "")))
-            if scrape_url and provider in ("html_scrape", "browser_scrape", "direct_url", "http_head", "pe_download"):
-                f.write(f"url = {q(scrape_url)}\n")
-
-            scrape_regex = remote.get("scrape_regex", remote.get("regex", ""))
-            if scrape_regex:
-                # Use single-quoted literal string for regex (no escape processing)
-                f.write(f"regex = '{scrape_regex}'\n")
-
-            download_url = remote.get("download_url", remote.get("url", ""))
-            if download_url and provider not in ("github", "gitlab"):
-                f.write(f"\n[checkver.autoupdate]\n")
-                f.write(f"url = {q(download_url)}\n")
-
-        # Dependencies
         requires = old.get("requires", [])
         if requires:
-            f.write(f"\n[dependencies]\n")
+            f.write("\n[dependencies]\n")
             f.write(f"requires = {qa(requires)}\n")
 
-        # Hardware
         hardware = old.get("hardware", {})
         if hardware:
-            f.write(f"\n[hardware]\n")
-            for key in ["device_class", "inf_provider"]:
-                if key in hardware:
-                    f.write(f"{key} = {q(hardware[key])}\n")
-            if hardware.get("vid_pid"):
-                f.write(f"vid_pid = {qa(hardware['vid_pid'])}\n")
+            write_hardware(f, hardware)
 
-        # Backup
         backup = old.get("backup", {})
         config_paths = backup.get("config_paths", old.get("config_paths", []))
         if config_paths:
-            f.write(f"\n[backup]\n")
+            f.write("\n[backup]\n")
             f.write(f"config_paths = {qa(config_paths)}\n")
 
     return True

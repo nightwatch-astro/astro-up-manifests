@@ -79,6 +79,11 @@ jobs:
         with:
           tools: rust@stable
           cargo-tools: cargo-nextest
+      # Python script tests (scripts/test_convert_manifests.py). The step is unconditional, so it
+      # runs wherever this job runs: every pull request that is not docs or catalog data only, and
+      # every merge-queue, push and nightly run. Same command as `task test-scripts`.
+      - name: Script tests
+        run: python3 -m unittest discover -s scripts
       # mode merge_group on a pull request selects the modified crates and their dependents: a
       # change to crates/shared must still run the compiler and checker tests. A workspace
       # Cargo, toolchain, .cargo or CI file selects everything, and so does any selection error.

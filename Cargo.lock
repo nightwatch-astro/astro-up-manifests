@@ -117,14 +117,9 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "clap",
- "minisign-verify",
  "rusqlite",
- "semver",
- "serde",
  "serde_json",
- "sha2",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -143,7 +138,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "toml",
- "tracing",
 ]
 
 [[package]]
@@ -1409,12 +1403,6 @@ name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
-
-[[package]]
-name = "minisign-verify"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "mio"
