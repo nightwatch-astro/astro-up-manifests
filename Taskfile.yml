@@ -1,10 +1,11 @@
 # astro-up-manifests task runner. Run `task` to list tasks.
 # The tasks come from sjors-agentic/ci-workflows at an exact release tag, which Renovate bumps
-# (ci-workflows docs/taskfiles.md). LANGS lists the languages `check` and `test` cover.
+# (ci-workflows docs/taskfiles.md). LANGS lists the languages `check` and `test` cover; `scripts`
+# is the Python tooling in scripts/, defined below.
 version: '3.55'
 
 vars:
-  LANGS: rust
+  LANGS: rust scripts
 
 includes:
   ci:
@@ -20,3 +21,15 @@ tasks:
     silent: true
     cmds:
       - task --list
+
+  # The converter script has exact-output tests. ci.yml's Rust CI job runs the same command, so
+  # the pull request, merge queue and nightly lanes all run it.
+  check-scripts:
+    desc: Parse every Python script in scripts/.
+    cmds:
+      - python3 -c "import ast, pathlib; [ast.parse(p.read_text(), str(p)) for p in pathlib.Path('scripts').glob('*.py')]"
+
+  test-scripts:
+    desc: Run the unit tests of the Python scripts in scripts/.
+    cmds:
+      - python3 -m unittest discover -s scripts

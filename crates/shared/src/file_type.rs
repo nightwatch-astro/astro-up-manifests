@@ -279,8 +279,8 @@ mod tests {
     fn zip_truncated_name_is_not_an_installer() {
         let mut b = local_header(b"setup.exe", 0);
         b.truncate(30 + 3);
-        b.extend_from_slice(&[0; 40]);
-        // Header claims a 9-byte name but only 3 bytes + padding follow, none spelling ".exe".
+        // The header claims a 9-byte name but the input ends after 3 bytes: the bounds check
+        // must reject it instead of slicing past the end.
         assert!(!zip_contains_installer(&b));
     }
 
